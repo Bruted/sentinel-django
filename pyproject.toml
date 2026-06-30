@@ -38,7 +38,7 @@ dependencies = [
 [project.urls]
 Homepage = "https://redeyed.com"
 Documentation = "https://redeyed.com/developers"
-Source = "https://github.com/redeyed/sentinel-django"
+Source = "https://github.com/bruted/sentinel-django"
 
 [tool.setuptools]
 packages = ["redeyed_captcha"]
