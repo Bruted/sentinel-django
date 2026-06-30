@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "redeyed-sentinel-django"
+version = "1.0.0"
+description = "Redeyed Sentinel CAPTCHA integration for Django forms — free, privacy-respecting human verification."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+authors = [
+    { name = "Redeyed Corporation", email = "dev@redeyed.com" },
+]
+keywords = ["django", "captcha", "sentinel", "redeyed", "spam", "bot", "verification"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Web Environment",
+    "Framework :: Django",
+    "Framework :: Django :: 4.2",
+    "Framework :: Django :: 5.0",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: Security",
+]
+dependencies = [
+    "Django>=4.2",
+]
+
+[project.urls]
+Homepage = "https://redeyed.com"
+Documentation = "https://redeyed.com/developers"
+Source = "https://github.com/redeyed/sentinel-django"
+
+[tool.setuptools]
+packages = ["redeyed_captcha"]
+
+[tool.setuptools.package-data]
+redeyed_captcha = ["py.typed"]

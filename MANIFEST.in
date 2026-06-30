@@ -1,0 +1,5 @@
+include README.md
+include LICENSE
+include redeyed_captcha/py.typed
+recursive-exclude * __pycache__
+recursive-exclude * *.py[cod]
