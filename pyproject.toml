@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "redeyed-sentinel-django"
-version = "1.0.0"
+version = "1.0.1"
 description = "Redeyed Sentinel CAPTCHA integration for Django forms — free, privacy-respecting human verification."
 readme = "README.md"
 license = { text = "MIT" }

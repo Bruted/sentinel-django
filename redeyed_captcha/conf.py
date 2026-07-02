@@ -3,15 +3,16 @@
 Reads the ``REDEYED_SENTINEL`` dict from Django settings::
 
     REDEYED_SENTINEL = {
-        "SITE_KEY": "pk_...",          # public, renders the widget
-        "API_KEY":  "sk_...",          # secret, server-side only
-        "BASE_URL": "https://redeyed.com",
+        "SITE_KEY":   "pk_...",        # public, renders the widget
+        "SECRET_KEY": "sk_...",        # secret, authenticates the verify call
+        "BASE_URL":   "https://redeyed.com",
     }
 
-Any missing value resolves to an empty string (BASE_URL falls back to the
-default). When SITE_KEY or API_KEY is empty the integration is "inert": the
-widget renders nothing useful and verification fails *open* so forms keep
-working until the site owner adds their keys.
+Both keys come from the Redeyed Lab -> Sentinel -> Sites (the Secret Key is
+shown once). Any missing value resolves to an empty string (BASE_URL falls
+back to the default). When SITE_KEY or SECRET_KEY is empty the integration is
+"inert": the widget renders nothing useful and verification fails *open* so
+forms keep working until the site owner adds their keys.
 """
 
 from __future__ import annotations
@@ -31,9 +32,9 @@ def get_site_key() -> str:
     return str(_config().get("SITE_KEY", "") or "").strip()
 
 
-def get_api_key() -> str:
-    """Secret API key, sent only in the server-side ``X-Api-Key`` header."""
-    return str(_config().get("API_KEY", "") or "").strip()
+def get_secret_key() -> str:
+    """Per-site secret key, sent as the ``secret`` field of the verify call."""
+    return str(_config().get("SECRET_KEY", "") or "").strip()
 
 
 def get_base_url() -> str:
@@ -43,9 +44,9 @@ def get_base_url() -> str:
 
 
 def is_configured() -> bool:
-    """True only when both the site key and API key are present.
+    """True only when both the site key and secret key are present.
 
     When this returns False the integration is inert and verification fails
     open (returns "passed") so forms are never blocked by missing config.
     """
-    return bool(get_site_key() and get_api_key())
+    return bool(get_site_key() and get_secret_key())

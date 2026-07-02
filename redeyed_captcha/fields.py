@@ -9,9 +9,9 @@ Add it to any Django form::
         captcha = SentinelField()
 
 On submit the field reads the ``sentinel-token`` hidden input that sentinel.js
-injected, then POSTs it to ``{BASE_URL}/api/v1/verify`` with the secret API key
-in the ``X-Api-Key`` header. Verification passes only when the response JSON has
-``data.success === true`` (or top-level ``success === true``).
+injected, then POSTs it to ``{BASE_URL}/sentinel/siteverify`` with the per-site
+secret key in the JSON body (reCAPTCHA/Turnstile style). Verification passes
+only when the response JSON has ``success === true``.
 
 Fail-open policy: if the keys are not configured the field accepts the
 submission so forms are never blocked by missing setup.
@@ -45,6 +45,11 @@ class SentinelField(forms.Field):
 
     widget = SentinelWidget
 
+    #: Optional client IP forwarded to Sentinel as ``remoteip``. Callers may set
+    #: ``field.client_ip = request.META["REMOTE_ADDR"]`` before validation to
+    #: pass the visitor's address along with the verification request.
+    client_ip: str | None = None
+
     def __init__(self, *args, **kwargs):
         # The visible widget has no label/help by default; callers can override.
         kwargs.setdefault("label", "")
@@ -75,16 +80,20 @@ class SentinelField(forms.Field):
     def _verify(self, token: str) -> bool:
         """POST the token to the Sentinel verify endpoint. True iff it passed.
 
+        Uses the reCAPTCHA/Turnstile-style ``siteverify`` flow: the per-site
+        secret key authenticates the call in the JSON body — no API-key header.
+
         Network/parse errors are treated as a failed verification (fail closed
         once keys are present), but never raise out of validation.
         """
-        url = "{}/api/v1/verify".format(conf.get_base_url())
-        payload = json.dumps(
-            {"site_key": conf.get_site_key(), "token": token}
-        ).encode("utf-8")
+        url = "{}/sentinel/siteverify".format(conf.get_base_url())
+        body_data = {"secret": conf.get_secret_key(), "response": token}
+        remoteip = (self.client_ip or "").strip()
+        if remoteip:
+            body_data["remoteip"] = remoteip
+        payload = json.dumps(body_data).encode("utf-8")
 
         request = urllib.request.Request(url, data=payload, method="POST")
-        request.add_header("X-Api-Key", conf.get_api_key())
         request.add_header("Content-Type", "application/json")
         request.add_header("Accept", "application/json")
 
@@ -103,10 +112,12 @@ class SentinelField(forms.Field):
 
     @staticmethod
     def _passed(data) -> bool:
-        """True when ``data.success === true`` OR top-level ``success === true``."""
+        """True when the response JSON has top-level ``success === true``.
+
+        The Sentinel ``siteverify`` response looks like::
+
+            {"success": true|false, "outcome": "...", "score": N}
+        """
         if not isinstance(data, dict):
             return False
-        inner = data.get("data")
-        if isinstance(inner, dict) and inner.get("success") is True:
-            return True
         return data.get("success") is True
