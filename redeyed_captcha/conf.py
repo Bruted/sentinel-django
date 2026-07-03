@@ -43,6 +43,30 @@ def get_base_url() -> str:
     return (base or DEFAULT_BASE_URL).rstrip("/")
 
 
+def _opt(key: str) -> str:
+    return str(_config().get(key, "") or "").strip()
+
+
+def get_widget() -> str:
+    """Default widget variant (``data-widget``); empty = the site default."""
+    return _opt("WIDGET")
+
+
+def get_theme() -> str:
+    """Default theme (``data-theme``)."""
+    return _opt("THEME")
+
+
+def get_scheme() -> str:
+    """Default colour scheme (``data-scheme``)."""
+    return _opt("SCHEME")
+
+
+def get_difficulty() -> str:
+    """Default challenge difficulty (``data-difficulty``): easy|medium|hard|max or 1-6."""
+    return _opt("DIFFICULTY")
+
+
 def is_configured() -> bool:
     """True only when both the site key and secret key are present.
 

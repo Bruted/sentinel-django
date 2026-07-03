@@ -14,7 +14,7 @@ clean while the integration is inert.
 from __future__ import annotations
 
 from django import forms
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 
 from . import conf
@@ -34,6 +34,20 @@ class SentinelWidget(forms.Widget):
     # The widget is not a real text input; it never renders the bound value.
     is_hidden = False
 
+    def __init__(self, attrs=None, *, widget=None, theme=None, scheme=None, difficulty=None):
+        """Optional per-widget overrides for the visual/challenge attributes.
+
+        Each maps to a ``data-*`` attribute on the mount div and falls back to
+        the project-wide default in ``REDEYED_SENTINEL`` when not given:
+
+            SentinelWidget(widget="press_hold", theme="dark", difficulty="hard")
+        """
+        super().__init__(attrs)
+        self.widget = widget
+        self.theme = theme
+        self.scheme = scheme
+        self.difficulty = difficulty
+
     def value_from_datadict(self, data, files, name):
         """Pull the token sentinel.js injected, not this widget's own name."""
         return data.get(self.token_field_name)
@@ -52,11 +66,27 @@ class SentinelWidget(forms.Widget):
         base_url = conf.get_base_url()
         script_src = "{}/sentinel.js".format(base_url)
 
+        # Per-widget value overrides the project-wide default from settings.
+        options = {
+            "widget": self.widget or conf.get_widget(),
+            "theme": self.theme or conf.get_theme(),
+            "scheme": self.scheme or conf.get_scheme(),
+            "difficulty": self.difficulty or conf.get_difficulty(),
+        }
+        # Only emit the data-* attributes that have a value; every value is
+        # escaped by format_html_join.
+        data_attrs = format_html_join(
+            "",
+            ' data-{}="{}"',
+            ((key, value) for key, value in options.items() if value),
+        )
+
         # format_html escapes every interpolated value, including the site key
         # and script URL, so untrusted config can never break out of markup.
         return format_html(
             '<script src="{}" async></script>'
-            '<div class="sentinel-captcha" data-sitekey="{}"></div>',
+            '<div class="sentinel-captcha" data-sitekey="{}"{}></div>',
             script_src,
             site_key,
+            data_attrs,
         )

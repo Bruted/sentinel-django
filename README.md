@@ -37,8 +37,26 @@ REDEYED_SENTINEL = {
     "SITE_KEY":   "pk_your_public_site_key",   # public, renders the widget
     "SECRET_KEY": "sk_your_secret_key",        # secret, verifies server-side
     "BASE_URL":   "https://redeyed.com",       # optional, this is the default
+
+    # Optional widget customization (project-wide defaults; all optional):
+    "WIDGET":     "behavioral",  # data-widget: behavioral|checkbox|press_hold|image_pick|…
+    "THEME":      "auto",        # data-theme:  auto|light|dark
+    "SCHEME":     "default",     # data-scheme: colour scheme
+    "DIFFICULTY": "medium",      # data-difficulty: easy|medium|hard|max or 1-6
 }
 ```
+
+Override any of these per form by passing them to the widget:
+
+```python
+from redeyed_captcha import SentinelField
+from redeyed_captcha.widgets import SentinelWidget
+
+captcha = SentinelField(widget=SentinelWidget(widget="press_hold", difficulty="hard"))
+```
+
+`difficulty` only *raises* the challenge strength above the adaptive baseline —
+a risky visitor is always challenged hard regardless.
 
 Keep `SECRET_KEY` secret — load it from an environment variable in production:
 
