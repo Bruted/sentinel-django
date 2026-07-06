@@ -26,30 +26,50 @@ INSTALLED_APPS = [
 
 ## Configure
 
-Grab a **Site Key** and **API Key** from the Redeyed Lab:
-**Developer → Sentinel → Sites + API Keys**. Then add them to your settings:
+Grab a **Site Key** and a **Secret Key** from the Redeyed Lab:
+**Sentinel → Sites**. The Site Key is public (it renders the widget); the
+Secret Key is shown once when you create the site — copy it somewhere safe.
+Then add them to your settings:
 
 ```python
 # settings.py
 REDEYED_SENTINEL = {
-    "SITE_KEY": "pk_your_public_site_key",   # public, renders the widget
-    "API_KEY":  "sk_your_secret_api_key",    # secret, server-side only
-    "BASE_URL": "https://redeyed.com",       # optional, this is the default
+    "SITE_KEY":   "pk_your_public_site_key",   # public, renders the widget
+    "SECRET_KEY": "sk_your_secret_key",        # secret, verifies server-side
+    "BASE_URL":   "https://redeyed.com",       # optional, this is the default
+
+    # Optional widget customization (project-wide defaults; all optional):
+    "WIDGET":     "behavioral",  # data-widget: behavioral|checkbox|press_hold|image_pick|…
+    "THEME":      "auto",        # data-theme:  auto|light|dark
+    "SCHEME":     "default",     # data-scheme: colour scheme
+    "DIFFICULTY": "medium",      # data-difficulty: easy|medium|hard|max or 1-6
 }
 ```
 
-Keep `API_KEY` secret — load it from an environment variable in production:
+Override any of these per form by passing them to the widget:
+
+```python
+from redeyed_captcha import SentinelField
+from redeyed_captcha.widgets import SentinelWidget
+
+captcha = SentinelField(widget=SentinelWidget(widget="press_hold", difficulty="hard"))
+```
+
+`difficulty` only *raises* the challenge strength above the adaptive baseline —
+a risky visitor is always challenged hard regardless.
+
+Keep `SECRET_KEY` secret — load it from an environment variable in production:
 
 ```python
 import os
 
 REDEYED_SENTINEL = {
-    "SITE_KEY": os.environ["REDEYED_SENTINEL_SITE_KEY"],
-    "API_KEY":  os.environ["REDEYED_SENTINEL_API_KEY"],
+    "SITE_KEY":   os.environ["REDEYED_SENTINEL_SITE_KEY"],
+    "SECRET_KEY": os.environ["REDEYED_SENTINEL_SECRET_KEY"],
 }
 ```
 
-> Until both `SITE_KEY` and `API_KEY` are set the field is **inert**: nothing
+> Until both `SITE_KEY` and `SECRET_KEY` are set the field is **inert**: nothing
 > renders and verification passes automatically (fail open). Forms are never
 > blocked by missing configuration.
 
@@ -80,8 +100,9 @@ Render the form normally in your template:
 The field renders the Sentinel loader script and a
 `<div class="sentinel-captcha" data-sitekey="...">` mount point. The widget
 script injects a hidden `sentinel-token` input, and on submit the field POSTs
-that token to `{BASE_URL}/api/v1/verify` with your secret key in the
-`X-Api-Key` header. If verification fails the form raises:
+that token to `{BASE_URL}/sentinel/siteverify` with your `SECRET_KEY` in the
+JSON body (reCAPTCHA/Turnstile style — no API-key header). If verification
+fails the form raises:
 
 > Human verification failed — please try again.
 
@@ -91,8 +112,21 @@ that token to `{BASE_URL}/api/v1/verify` with your secret key in the
 |--------|--------|
 | Render | Loads `{BASE_URL}/sentinel.js` once and a `sentinel-captcha` div using your `SITE_KEY`. |
 | Submit | Reads the hidden `sentinel-token` injected by the widget. |
-| Verify | `POST {BASE_URL}/api/v1/verify` with header `X-Api-Key: {API_KEY}` and body `{"site_key": "...", "token": "..."}`. |
-| Pass   | Only when the JSON response has `data.success === true` or top-level `success === true`. |
+| Verify | `POST {BASE_URL}/sentinel/siteverify` with JSON body `{"secret": "{SECRET_KEY}", "response": "<token>"}` (plus optional `"remoteip"`). No `X-Api-Key` header. |
+| Pass   | Only when the JSON response `{"success": …, "outcome": …, "score": …}` has `success === true`. |
+
+To forward the visitor's IP as `remoteip`, bind the request to the field before
+validation — this reads the real client IP proxy-aware (Cloudflare →
+`X-Forwarded-For` → `X-Real-IP` → `REMOTE_ADDR`):
+
+```python
+form.fields["captcha"].bind_request(request)
+```
+
+This matters behind a proxy/CDN: if `remoteip` isn't the address that actually
+solved the challenge, the token won't match and the form fails even though the
+visitor "verified". You can still assign `field.client_ip` a raw IP string
+directly; invalid values are simply dropped from the verify call.
 
 ## Requirements
 
@@ -101,6 +135,25 @@ that token to `{BASE_URL}/api/v1/verify` with your secret key in the
 
 No third-party HTTP dependency — verification uses the Python standard library
 (`urllib`).
+
+## Changelog
+
+### 1.0.2
+- Send a proxy-aware `remoteip` on verification so the token matches the IP that
+  solved the challenge (fixes "Verified but form fails" behind proxies/CDNs).
+  New `SentinelField.bind_request(request)` helper reads the real client IP
+  (Cloudflare → `X-Forwarded-For` → `X-Real-IP` → `REMOTE_ADDR`, validated), and
+  `_verify` now accepts an optional `remoteip`. Only valid IPs are sent.
+
+### 1.0.1
+- Verification now uses the reCAPTCHA/Turnstile-style `siteverify` flow. The
+  per-site **Secret Key** authenticates the call in the request body — the
+  developer API key and `X-Api-Key` header are gone. Rename the setting
+  `API_KEY` → `SECRET_KEY`; `POST {BASE_URL}/sentinel/siteverify` with body
+  `{"secret": "…", "response": "…"}` (plus optional `remoteip`).
+
+### 1.0.0
+- Initial release.
 
 ## License
 
