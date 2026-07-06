@@ -115,8 +115,24 @@ fails the form raises:
 | Verify | `POST {BASE_URL}/sentinel/siteverify` with JSON body `{"secret": "{SECRET_KEY}", "response": "<token>"}` (plus optional `"remoteip"`). No `X-Api-Key` header. |
 | Pass   | Only when the JSON response `{"success": …, "outcome": …, "score": …}` has `success === true`. |
 
-To forward the visitor's IP as `remoteip`, set it on the field before
-validation, e.g. `form.fields["captcha"].client_ip = request.META["REMOTE_ADDR"]`.
+To forward the visitor's IP as `remoteip`, hand the field the request before
+validation and it resolves the IP proxy-aware (CF-Connecting-IP →
+X-Forwarded-For → X-Real-IP → REMOTE_ADDR), so it matches the address that
+actually solved the challenge even behind Cloudflare or a reverse proxy:
+
+```python
+form.fields["captcha"].request = request
+```
+
+An explicitly set `client_ip` still wins
+(`form.fields["captcha"].client_ip = "203.0.113.7"`), and the resolver is also
+exposed for direct use:
+
+```python
+from redeyed_captcha import client_ip_from_request
+
+ip = client_ip_from_request(request)  # str or None
+```
 
 ## Requirements
 
@@ -127,6 +143,13 @@ No third-party HTTP dependency — verification uses the Python standard library
 (`urllib`).
 
 ## Changelog
+
+### 1.0.2
+- Send proxy-aware `remoteip` on verification (CF-Connecting-IP /
+  X-Forwarded-For / X-Real-IP / REMOTE_ADDR) so it matches the IP that solved
+  the challenge. Set `field.request = request` before validation to have the
+  field resolve it, or call the new exported `client_ip_from_request(request)`
+  helper directly. An explicitly set `client_ip` still wins.
 
 ### 1.0.1
 - Verification now uses the reCAPTCHA/Turnstile-style `siteverify` flow. The

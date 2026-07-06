@@ -19,6 +19,7 @@ submission so forms are never blocked by missing setup.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import urllib.error
 import urllib.request
@@ -35,6 +36,45 @@ FAILURE_MESSAGE = "Human verification failed — please try again."
 #: How long (seconds) to wait on the Sentinel verify endpoint.
 VERIFY_TIMEOUT = 10
 
+#: ``request.META`` keys checked, in order of trust, to find the visitor's IP.
+CLIENT_IP_META_KEYS = (
+    "HTTP_CF_CONNECTING_IP",
+    "HTTP_X_FORWARDED_FOR",
+    "HTTP_X_REAL_IP",
+    "REMOTE_ADDR",
+)
+
+
+def client_ip_from_request(request) -> str | None:
+    """Resolve the visitor's IP from ``request.META`` in a proxy-aware way.
+
+    Checks, in order of trust, ``HTTP_CF_CONNECTING_IP``, the first entry of
+    ``HTTP_X_FORWARDED_FOR``, ``HTTP_X_REAL_IP``, then ``REMOTE_ADDR``, and
+    returns the first value that parses as a valid IP address. This makes the
+    ``remoteip`` forwarded to Sentinel match the address that actually solved
+    the challenge when Django sits behind Cloudflare or a reverse proxy, rather
+    than the proxy's own ``REMOTE_ADDR``.
+
+    Returns ``None`` when no candidate is a valid IP (or ``request`` exposes no
+    ``META``).
+    """
+    meta = getattr(request, "META", None) or {}
+    for key in CLIENT_IP_META_KEYS:
+        raw = meta.get(key)
+        if not raw:
+            continue
+        # X-Forwarded-For may be a comma-separated chain; the first entry is the
+        # original client.
+        candidate = str(raw).split(",")[0].strip()
+        if not candidate:
+            continue
+        try:
+            ipaddress.ip_address(candidate)
+        except ValueError:
+            continue
+        return candidate
+    return None
+
 
 class SentinelField(forms.Field):
     """A form field backed by the Redeyed Sentinel CAPTCHA.
@@ -45,10 +85,18 @@ class SentinelField(forms.Field):
 
     widget = SentinelWidget
 
-    #: Optional client IP forwarded to Sentinel as ``remoteip``. Callers may set
-    #: ``field.client_ip = request.META["REMOTE_ADDR"]`` before validation to
-    #: pass the visitor's address along with the verification request.
+    #: Optional client IP forwarded to Sentinel as ``remoteip``. An explicitly
+    #: set value always wins. When left as ``None`` and a :attr:`request` is
+    #: available, the IP is resolved proxy-aware via
+    #: :func:`client_ip_from_request`. Callers may still set it directly, e.g.
+    #: ``field.client_ip = request.META["REMOTE_ADDR"]``, before validation.
     client_ip: str | None = None
+
+    #: Optional request whose ``META`` resolves :attr:`client_ip` proxy-aware
+    #: when ``client_ip`` was not set explicitly. Callers can set
+    #: ``form.fields["captcha"].request = request`` before validation to forward
+    #: the true visitor IP even behind Cloudflare / a reverse proxy.
+    request = None
 
     def __init__(self, *args, **kwargs):
         # The visible widget has no label/help by default; callers can override.
@@ -75,6 +123,18 @@ class SentinelField(forms.Field):
 
         return token
 
+    def _resolve_client_ip(self) -> str | None:
+        """Effective ``remoteip`` for verification.
+
+        An explicitly-set :attr:`client_ip` always wins; otherwise it is
+        resolved proxy-aware from :attr:`request` when one was provided.
+        """
+        if self.client_ip:
+            return self.client_ip
+        if self.request is not None:
+            return client_ip_from_request(self.request)
+        return None
+
     # -- server-side verification -------------------------------------------
 
     def _verify(self, token: str) -> bool:
@@ -88,7 +148,7 @@ class SentinelField(forms.Field):
         """
         url = "{}/sentinel/siteverify".format(conf.get_base_url())
         body_data = {"secret": conf.get_secret_key(), "response": token}
-        remoteip = (self.client_ip or "").strip()
+        remoteip = (self._resolve_client_ip() or "").strip()
         if remoteip:
             body_data["remoteip"] = remoteip
         payload = json.dumps(body_data).encode("utf-8")
