@@ -67,6 +67,11 @@ def get_difficulty() -> str:
     return _opt("DIFFICULTY")
 
 
+def get_width() -> str:
+    """Default widget width (``data-width``), e.g. full, 100% or 340px."""
+    return _opt("WIDTH")
+
+
 def is_configured() -> bool:
     """True only when both the site key and secret key are present.
 

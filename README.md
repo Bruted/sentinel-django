@@ -43,6 +43,7 @@ REDEYED_SENTINEL = {
     "THEME":      "auto",        # data-theme:  auto|light|dark
     "SCHEME":     "default",     # data-scheme: colour scheme
     "DIFFICULTY": "medium",      # data-difficulty: easy|medium|hard|max or 1-6
+    "WIDTH":      "full",        # data-width: fixed widget width, e.g. full|100%|340px
 }
 ```
 
