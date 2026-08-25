@@ -39,10 +39,13 @@ REDEYED_SENTINEL = {
     "BASE_URL":   "https://redeyed.com",       # optional, this is the default
 
     # Optional widget customization (project-wide defaults; all optional):
-    "WIDGET":     "behavioral",  # data-widget: behavioral|checkbox|press_hold|image_pick|…
+    "WIDGET":     "adaptive",  # data-widget: adaptive|all|behavioral|pow|press_hold|text_math|
+                               #   image_puzzle|rotate_align|image_pick|relational_scene|
+                               #   motion_track|light_shadow|shape_match
     "THEME":      "auto",        # data-theme:  auto|light|dark
     "SCHEME":     "default",     # data-scheme: colour scheme
     "DIFFICULTY": "medium",      # data-difficulty: easy|medium|hard|max or 1-6
+    "WIDTH":      "full",        # data-width: fixed widget width, e.g. full|100%|340px
 }
 ```
 
@@ -115,18 +118,24 @@ fails the form raises:
 | Verify | `POST {BASE_URL}/sentinel/siteverify` with JSON body `{"secret": "{SECRET_KEY}", "response": "<token>"}` (plus optional `"remoteip"`). No `X-Api-Key` header. |
 | Pass   | Only when the JSON response `{"success": …, "outcome": …, "score": …}` has `success === true`. |
 
-To forward the visitor's IP as `remoteip`, bind the request to the field before
-validation — this reads the real client IP proxy-aware (Cloudflare →
-`X-Forwarded-For` → `X-Real-IP` → `REMOTE_ADDR`):
+To forward the visitor's IP as `remoteip`, hand the field the request before
+validation and it resolves the IP proxy-aware (CF-Connecting-IP →
+X-Forwarded-For → X-Real-IP → REMOTE_ADDR), so it matches the address that
+actually solved the challenge even behind Cloudflare or a reverse proxy:
 
 ```python
-form.fields["captcha"].bind_request(request)
+form.fields["captcha"].request = request
 ```
 
-This matters behind a proxy/CDN: if `remoteip` isn't the address that actually
-solved the challenge, the token won't match and the form fails even though the
-visitor "verified". You can still assign `field.client_ip` a raw IP string
-directly; invalid values are simply dropped from the verify call.
+An explicitly set `client_ip` still wins
+(`form.fields["captcha"].client_ip = "203.0.113.7"`), and the resolver is also
+exposed for direct use:
+
+```python
+from redeyed_captcha import client_ip_from_request
+
+ip = client_ip_from_request(request)  # str or None
+```
 
 ## Requirements
 
@@ -138,12 +147,16 @@ No third-party HTTP dependency — verification uses the Python standard library
 
 ## Changelog
 
+### 1.0.3
+- Documented every available `WIDGET` value, including the new **Object match** 3D challenge (`shape_match`) and the `relational_scene`, `motion_track` and `light_shadow` reasoning challenges.
+- Removed `checkbox` from the widget types — it was never a real Sentinel challenge and silently fell back to the site default. Use `behavioral` for the one-click checkbox, or `adaptive` to let Sentinel choose by risk.
+
 ### 1.0.2
-- Send a proxy-aware `remoteip` on verification so the token matches the IP that
-  solved the challenge (fixes "Verified but form fails" behind proxies/CDNs).
-  New `SentinelField.bind_request(request)` helper reads the real client IP
-  (Cloudflare → `X-Forwarded-For` → `X-Real-IP` → `REMOTE_ADDR`, validated), and
-  `_verify` now accepts an optional `remoteip`. Only valid IPs are sent.
+- Send proxy-aware `remoteip` on verification (CF-Connecting-IP /
+  X-Forwarded-For / X-Real-IP / REMOTE_ADDR) so it matches the IP that solved
+  the challenge. Set `field.request = request` before validation to have the
+  field resolve it, or call the new exported `client_ip_from_request(request)`
+  helper directly. An explicitly set `client_ip` still wins.
 
 ### 1.0.1
 - Verification now uses the reCAPTCHA/Turnstile-style `siteverify` flow. The
