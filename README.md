@@ -41,7 +41,7 @@ REDEYED_SENTINEL = {
     # Optional widget customization (project-wide defaults; all optional):
     "WIDGET":     "adaptive",  # data-widget: adaptive|all|behavioral|pow|press_hold|text_math|
                                #   image_puzzle|rotate_align|image_pick|relational_scene|
-                               #   motion_track|light_shadow|shape_match
+                               #   motion_track|light_shadow|shape_match|count_match
     "THEME":      "auto",        # data-theme:  auto|light|dark
     "SCHEME":     "default",     # data-scheme: colour scheme
     "DIFFICULTY": "medium",      # data-difficulty: easy|medium|hard|max or 1-6
