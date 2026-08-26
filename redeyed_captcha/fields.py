@@ -95,6 +95,13 @@ class SentinelField(forms.Field):
     #: directly; anything that is not a valid IP is dropped from the verify call.
     client_ip: str | None = None
 
+    #: Backwards compatibility with 1.0.2, which resolved the IP from a request
+    #: assigned here rather than through :meth:`bind_request`. Setting it still
+    #: works and is still proxy-aware; ``bind_request`` is the documented path
+    #: because it validates the address at the moment it is bound instead of at
+    #: verification time, when there is nowhere useful to report the failure.
+    request = None
+
     def __init__(self, *args, **kwargs):
         # The visible widget has no label/help by default; callers can override.
         kwargs.setdefault("label", "")
@@ -133,6 +140,18 @@ class SentinelField(forms.Field):
 
         return token
 
+    def _resolve_client_ip(self) -> str | None:
+        """Effective ``remoteip`` for verification.
+
+        An explicitly-set :attr:`client_ip` always wins; otherwise it is
+        resolved proxy-aware from :attr:`request` when one was provided.
+        """
+        if self.client_ip:
+            return self.client_ip
+        if self.request is not None:
+            return client_ip_from_request(self.request)
+        return None
+
     # -- server-side verification -------------------------------------------
 
     def _verify(self, token: str, remoteip: str | None = None) -> bool:
@@ -151,7 +170,14 @@ class SentinelField(forms.Field):
         """
         url = "{}/sentinel/siteverify".format(conf.get_base_url())
         body_data = {"secret": conf.get_secret_key(), "response": token}
-        remoteip = _valid_ip(remoteip if remoteip is not None else self.client_ip)
+        # Explicit argument wins, then a bound IP, then the 1.0.2 `request`
+        # attribute — so upgrading from 1.0.2 keeps forwarding the visitor's
+        # real address instead of silently falling back to the proxy's.
+        if remoteip is None:
+            remoteip = self.client_ip
+            if remoteip is None and self.request is not None:
+                remoteip = client_ip_from_request(self.request)
+        remoteip = _valid_ip(remoteip)
         if remoteip:
             body_data["remoteip"] = remoteip
         payload = json.dumps(body_data).encode("utf-8")
