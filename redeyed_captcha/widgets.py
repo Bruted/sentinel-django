@@ -34,7 +34,7 @@ class SentinelWidget(forms.Widget):
     # The widget is not a real text input; it never renders the bound value.
     is_hidden = False
 
-    def __init__(self, attrs=None, *, widget=None, theme=None, scheme=None, difficulty=None, width=None):
+    def __init__(self, attrs=None, *, widget=None, theme=None, scheme=None, difficulty=None, width=None, widget_steps=None):
         """Optional per-widget overrides for the visual/challenge attributes.
 
         Each maps to a ``data-*`` attribute on the mount div and falls back to
@@ -47,6 +47,7 @@ class SentinelWidget(forms.Widget):
         self.theme = theme
         self.scheme = scheme
         self.difficulty = difficulty
+        self.widget_steps = widget_steps
         self.width = width
 
     def value_from_datadict(self, data, files, name):
@@ -73,6 +74,8 @@ class SentinelWidget(forms.Widget):
             "theme": self.theme or conf.get_theme(),
             "scheme": self.scheme or conf.get_scheme(),
             "difficulty": self.difficulty or conf.get_difficulty(),
+            # Rendered as data-widget-steps by the mapping below.
+            "widget-steps": self.widget_steps or conf.get_widget_steps(),
             "width": self.width or conf.get_width(),
         }
         # Only emit the data-* attributes that have a value; every value is

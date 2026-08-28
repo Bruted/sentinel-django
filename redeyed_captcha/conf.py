@@ -67,6 +67,15 @@ def get_difficulty() -> str:
     return _opt("DIFFICULTY")
 
 
+def get_widget_steps() -> str:
+    """Default verification step count (``data-widget-steps``): 1-7, paid plans only.
+
+    A floor rather than a ceiling: it raises the number of steps above the
+    adaptive baseline and can never lower it.
+    """
+    return _opt("WIDGET_STEPS")
+
+
 def get_width() -> str:
     """Default widget width (``data-width``), e.g. full, 100% or 340px."""
     return _opt("WIDTH")
